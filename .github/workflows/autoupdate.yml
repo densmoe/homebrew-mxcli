@@ -1,0 +1,92 @@
+name: auto-update formula
+
+on:
+  # Fallback: check once a day. Works with no changes needed upstream.
+  schedule:
+    - cron: 30 6 * * *
+  # Manual run, optionally forcing a specific version.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to pin (default: upstream latest release)"
+        required: false
+  # Preferred: mxcli's own release workflow can fire this for instant updates.
+  # gh api repos/densmoe/homebrew-mxcli/dispatches -f event_type=mxcli-release
+  repository_dispatch:
+    types: [mxcli-release]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash -xeuo pipefail {0}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve target version
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -n "$INPUT_VERSION" ]]; then
+            version="${INPUT_VERSION#v}"
+          else
+            # /releases/latest excludes pre-releases, so the rolling "nightly"
+            # tag is ignored. This matches the formula's livecheck strategy.
+            version="$(gh api repos/mendixlabs/mxcli/releases/latest --jq .tag_name)"
+            version="${version#v}"
+          fi
+          current="$(grep -oE '/releases/download/v[^/]+/' Formula/mxcli.rb | head -1 | sed -E 's|/releases/download/v(.*)/|\1|')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == "$current" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update formula
+        if: steps.target.outputs.changed == 'true'
+        run: python3 scripts/update_formula.py "${{ steps.target.outputs.version }}"
+
+      - name: Set up Homebrew
+        if: steps.target.outputs.changed == 'true'
+        uses: Homebrew/actions/setup-homebrew@fd832223f9f99ebf0244dd20658680e5d4aca049 # 2026.08.03.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          test-bot: false
+
+      # Never push a formula that would break `brew install` for everyone.
+      - name: Verify formula
+        if: steps.target.outputs.changed == 'true'
+        run: |
+          taps="$(brew --repository)/Library/Taps/densmoe"
+          mkdir -p "$taps"
+          ln -sfn "$GITHUB_WORKSPACE" "$taps/homebrew-mxcli"
+          # Homebrew 6 requires non-official taps to be trusted before loading.
+          brew trust --tap densmoe/mxcli
+          brew style densmoe/mxcli
+          brew audit --strict --online --formula densmoe/mxcli/mxcli
+          brew install --formula densmoe/mxcli/mxcli
+          brew test densmoe/mxcli/mxcli
+          mxcli --version
+
+      - name: Commit and push
+        if: steps.target.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.target.outputs.version }}
+          CURRENT: ${{ steps.target.outputs.current }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/mxcli.rb
+          git commit -m "mxcli $VERSION" -m "Bump from $CURRENT to $VERSION."
+          git push
