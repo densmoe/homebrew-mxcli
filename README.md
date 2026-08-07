@@ -39,20 +39,41 @@ brew upgrade mxcli
 The formula tracks the latest **stable** release of `mendixlabs/mxcli`. Upstream
 also publishes a rolling `nightly` pre-release; that one is deliberately ignored.
 
-`.github/workflows/autoupdate.yml` checks daily for a new upstream release. When
-it finds one it runs `scripts/update_formula.py`, which downloads each release
-binary, computes its SHA-256, and rewrites the formula. The change is only
-committed after `brew style`, `brew audit --strict --online`, `brew install` and
-`brew test` all pass on the runner, so a bad release can't break `brew install`
-for everyone.
+`.github/workflows/autoupdate.yml` checks once a day for a new upstream release.
+When it finds one it runs `scripts/update_formula.py`, which downloads each
+release binary, computes its SHA-256, and rewrites the formula. The change is
+only committed after `brew style`, `brew audit --strict --online`, `brew install`
+and `brew test` all pass on the runner, so a bad release can't break
+`brew install` for everyone.
 
-You can also trigger it by hand from the Actions tab (optionally pinning a
-version), or have mxcli's own release workflow notify the tap for an immediate
-update:
+Everything runs from this repository — mxcli's own release workflow needs no
+changes. You can also trigger a check by hand from the Actions tab, optionally
+pinning a specific version.
+
+## Installing a specific version
+
+`mxcli@0.16` tracks the 0.16 series and never jumps to 0.17, which is useful for
+pinning while the project is still alpha:
 
 ```bash
-gh api repos/densmoe/homebrew-mxcli/dispatches -f event_type=mxcli-release
+brew install densmoe/mxcli/mxcli@0.16
 ```
+
+Versioned formulae are keg-only, so they are not symlinked into your `PATH` and
+will not fight with the main `mxcli`. To use one, either link it explicitly:
+
+```bash
+brew link --overwrite --force densmoe/mxcli/mxcli@0.16
+```
+
+or call it by its full path:
+
+```bash
+"$(brew --prefix densmoe/mxcli/mxcli@0.16)/bin/mxcli" --version
+```
+
+The auto-updater keeps every `mxcli@X.Y` formula on the newest release within its
+own series.
 
 ## Documentation
 
