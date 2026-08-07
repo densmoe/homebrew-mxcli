@@ -8,9 +8,19 @@ Homebrew tap for [mxcli](https://github.com/mendixlabs/mxcli) — a command-line
 brew install densmoe/mxcli/mxcli
 ```
 
-Or `brew tap densmoe/mxcli` and then `brew install mxcli`.
+The fully-qualified name matters on Homebrew 6+: naming the tap explicitly is
+enough for Homebrew to load it. If you would rather tap first and install by
+short name, you have to trust the tap, otherwise the install fails with
+`Refusing to load formula ... from untrusted tap`:
 
-Or, in a `brew bundle` `Brewfile`:
+```bash
+brew tap densmoe/mxcli
+brew trust densmoe/mxcli
+brew install mxcli
+```
+
+Or, in a `brew bundle` `Brewfile` (also a short name, so it needs the same
+`brew trust densmoe/mxcli` once):
 
 ```ruby
 tap "densmoe/mxcli"
@@ -46,7 +56,7 @@ gh api repos/densmoe/homebrew-mxcli/dispatches -f event_type=mxcli-release
 
 ## Documentation
 
-- **mxcli documentation**: https://mendixlabs.github.io/mxcli/
+- **mxcli documentation**: https://www.mxcli.org/
 - **Source**: https://github.com/mendixlabs/mxcli
 - **Issues**: https://github.com/mendixlabs/mxcli/issues
 
